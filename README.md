@@ -44,7 +44,7 @@ pnpm test   # reguły gry
 
 ## Deploy
 
-Push na `master` uruchamia deploy w Deployerze (projekt `impostor`), który buduje obrazy na serwerze z [`docker-compose.yml`](docker-compose.yml). Zmienne z [`.env.example`](.env.example) ustawia się w panelu. `tools` przy każdym starcie robi migracje i seed oficjalnej paczki. Backupy bazy idą codziennie o 02:00 UTC do R2, zaszyfrowane kluczem age.
+Push na `master` uruchamia deploy w Deployerze (projekt `impostor`), który buduje obrazy na serwerze z [`docker-compose.yml`](docker-compose.yml). Zmienne z [`.env.example`](.env.example) ustawia się w panelu. `tools` przy każdym starcie robi migracje i seed oficjalnej paczki. Backupy bazy robi Deployer.
 
 Domeny w panelu:
 
@@ -63,14 +63,13 @@ Admin na serwerze:
 ```bash
 docker run --rm --network impostor_db \
   --env-file <(docker inspect impostor-tools-1 -f '{{range .Config.Env}}{{println .}}{{end}}') \
-  $(docker inspect impostor-tools-1 -f '{{.Config.Image}}') pnpm admin:add <id>
+  $(docker inspect impostor-tools-1 -f '{{.Config.Image}}') tsx scripts/add-admin.ts <id>
 ```
 
-Backup na żądanie i odtworzenie (klucz prywatny age tylko lokalnie):
+Backup na żądanie robi się w panelu, w zakładce Backupy. Odtworzenie pliku z R2 (klucz prywatny age tylko lokalnie):
 
 ```bash
-docker exec impostor-backup-1 backup.sh now
-age -d -i key.txt impostor-YYYYMMDD-HHMMSS.dump.age | docker exec -i impostor-db-1 pg_restore -U impostor -d impostor --clean
+age -d -i key.txt db-YYYYMMDDTHHMMSS.dump.age | docker exec -i impostor-db-1 pg_restore -U impostor -d impostor --clean --if-exists
 ```
 
 Pokoje online żyją w pamięci API, więc deploy przerywa trwające gry.

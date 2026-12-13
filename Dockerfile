@@ -9,26 +9,13 @@ COPY apps/web/package.json apps/web/
 COPY packages/game/package.json packages/game/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
-# Full source and dev deps, runs migrations and the seed against the db
-FROM deps AS tools
+FROM deps AS build
 COPY . .
 RUN pnpm --filter @impostor/game build && pnpm --filter api exec prisma generate
-WORKDIR /app/apps/api
-CMD ["sh", "-c", "pnpm exec prisma migrate deploy && pnpm exec prisma db seed"]
-
-FROM tools AS build
-WORKDIR /app
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SITE_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter api build && pnpm --filter web build
-
-FROM postgres:18-alpine AS backup
-RUN apk add --no-cache age rclone && install -d -o postgres /backups
-COPY --chmod=755 scripts/backup.sh /usr/local/bin/backup.sh
-USER postgres
-ENV HOME=/tmp
-CMD ["backup.sh"]
 
 # Production deps of api and @impostor/game only
 FROM base AS api-deps
@@ -39,7 +26,7 @@ COPY packages/game/package.json packages/game/
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter api...
 
 FROM node:24-alpine AS api
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat openssl
 WORKDIR /app
 ENV NODE_ENV=production PORT=4000
 COPY --from=api-deps --chown=node:node /app ./
@@ -49,6 +36,15 @@ USER node
 WORKDIR /app/apps/api
 EXPOSE 4000
 CMD ["node", "dist/main.js"]
+
+# Runs migrations and the seed against the db
+FROM api AS tools
+COPY --chown=node:node apps/api ./
+COPY --from=build --chown=node:node /app/apps/api/src/generated ./src/generated
+ENV PATH=/app/apps/api/node_modules/.bin:$PATH
+# Downloads the migration engine, the db network has no internet access
+RUN prisma version
+CMD ["sh", "-c", "prisma migrate deploy && prisma db seed"]
 
 FROM node:24-alpine AS web
 RUN apk add --no-cache libc6-compat
