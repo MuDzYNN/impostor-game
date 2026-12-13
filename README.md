@@ -44,19 +44,14 @@ pnpm test   # reguły gry
 
 ## Deploy
 
-Push na `master` buduje w GitHub Actions cztery obrazy (`-web`, `-api`, `-tools`, `-backup`), wrzuca je do GHCR i wdraża po SSH na serwer ([`docker-compose.yml`](docker-compose.yml), zmienne w [`.env.example`](.env.example)). `tools` przy każdym starcie robi migracje i seed oficjalnej paczki. Ruch wchodzi przez Cloudflare Tunnel, backupy bazy idą codziennie o 02:00 UTC do R2, zaszyfrowane kluczem age.
+Push na `master` uruchamia deploy w Deployerze (projekt `impostor`), który buduje obrazy na serwerze z [`docker-compose.yml`](docker-compose.yml). Zmienne z [`.env.example`](.env.example) ustawia się w panelu. `tools` przy każdym starcie robi migracje i seed oficjalnej paczki. Backupy bazy idą codziennie o 02:00 UTC do R2, zaszyfrowane kluczem age.
 
-Public hostnames w tunelu:
+Domeny w panelu:
 
-- `impostor.mudzyn.xyz` → `http://web:3000`
-- `impostor-api.mudzyn.xyz` → `http://api:4000`
+- `impostor.mudzyn.xyz` → `web:3000`
+- `impostor-api.mudzyn.xyz` → `api:4000`
 
-Adresy publiczne są wbudowywane w front przy buildzie, zmienia się je w `.github/workflows/deploy.yml`.
-
-W repo na GitHubie, environment `production`:
-
-- sekrety: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`
-- zmienne: `DEPLOY_PATH`, opcjonalnie `SSH_PORT`
+Adresy publiczne są wbudowywane w front przy buildzie, po zmianie `WEB_URL` albo `API_URL` potrzebny jest nowy deploy.
 
 Adresy zwrotne OAuth na produkcji:
 
@@ -66,14 +61,16 @@ Adresy zwrotne OAuth na produkcji:
 Admin na serwerze:
 
 ```bash
-docker compose run --rm tools pnpm admin:add <id>
+docker run --rm --network impostor_db \
+  --env-file <(docker inspect impostor-tools-1 -f '{{range .Config.Env}}{{println .}}{{end}}') \
+  $(docker inspect impostor-tools-1 -f '{{.Config.Image}}') pnpm admin:add <id>
 ```
 
 Backup na żądanie i odtworzenie (klucz prywatny age tylko lokalnie):
 
 ```bash
-docker compose exec backup backup.sh now
-age -d -i key.txt impostor-YYYYMMDD-HHMMSS.dump.age | docker compose exec -T db pg_restore -U impostor -d impostor --clean
+docker exec impostor-backup-1 backup.sh now
+age -d -i key.txt impostor-YYYYMMDD-HHMMSS.dump.age | docker exec -i impostor-db-1 pg_restore -U impostor -d impostor --clean
 ```
 
 Pokoje online żyją w pamięci API, więc deploy przerywa trwające gry.

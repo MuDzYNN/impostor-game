@@ -60,15 +60,6 @@ services:
             timeout: 5s
             start_period: 20s
 
-    tunnel:
-        <<: *hardening
-        image: cloudflare/cloudflared:latest
-        command: tunnel --no-autoupdate run
-        environment:
-            TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
-        networks: [web]
-        depends_on: [web, api]
-
     # Runs migrations and the seed on every up
     tools:
         <<: *hardening
